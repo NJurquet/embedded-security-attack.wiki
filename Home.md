@@ -119,6 +119,58 @@ Opening a new PuTTY session with 9600 baud rate on the adapter port resulted in 
 <img width="50%" alt="image" src="https://github.com/user-attachments/assets/89278084-33aa-4aed-a823-d3296899f2b9" />
 </div>
 
+When entering an empty password, the Arduino should respond with `No input. Enter password:`, and when entering a wrong password, respond with `>> ACCESS DENIED`.
+
+Thanks for us, we also got told that the pin `13` of the Arduino (`19` on ATmega328P), also controlling the internal LED, is triggered high for the time of the password check.
+If we send a password while measuring this pin with an oscilloscope, we indeed find out it is pulled high for about 20ms:
+
+![Arduino pin 13 trigger signal](https://github.com/NJurquet/embedded-security-attack/blob/main/images/trigger_signal.png)
+
 ## Attack implementation
+
+### How will it work?
+
+Voltage Glitching will be done by short-circuiting the Arduino power supply for a short time.
+The core idea is to use a **N-MOSFET transistor**. It behaves like a switch based on the voltage provided on its _Gate_ pin.
+
+<img width="240" height="210" alt="image" src="https://github.com/user-attachments/assets/ceae847c-cf65-467d-ab6a-c6f28dcc42a8" />
+
+By applying a positive voltage on that gate for a particular amount of time, we can control the short-circuit and its duration.
+The resistor is important to limit the current flow when we are short-circuiting the Arduino, but it also serve as a way to only short-circuit the ATmega328P IC and not the whole power supply.
+To help us with the whole glitching process, we will be using a **ChipWhisperer Nano** (CW Nano).
+
+<img width="400" alt="image" src="https://github.com/user-attachments/assets/b84f4249-c359-4744-9e34-a6c5a6b35c00" />
+
+The CW Nano comes in fact with an integrated MOSFET, as shown on the schematic available on their [documentation](https://chipwhisperer.readthedocs.io/en/latest/Capture/ChipWhisperer-Nano.html#schematic), so we can directly connect the 5V supply of the Arduino on the glitch pin.
+
+<img width="600" alt="image" src="https://github.com/user-attachments/assets/217838d9-4a73-49cb-a717-4821e2ba6310" />
+
+### Glitch setup
+#### Software
+
+First, you will need to [install](https://chipwhisperer.readthedocs.io/en/latest/installation.html) the ChipWhisperer environment by following their instructions.
+Once done, launch ChipWhisperer, it will open a local jupyter web server. You will find several interesting courses about fault injection in the `./jupyter/courses/fault101` folder.
+
+Navigate to the `./jupyter/user` folder, this is were all personal code should be written.
+Now upload [arduino_voltage_glitching.ipynb](https://github.com/NJurquet/embedded-security-attack/blob/main/arduino_voltage_glitching.ipynb) notebook in that folder.
+Also create a folder named `firmware` and upload both [gpio-tristate.c](https://github.com/NJurquet/embedded-security-attack/blob/main/firmware/gpio-tristate.c) and the [Makefile](https://github.com/NJurquet/embedded-security-attack/blob/main/firmware/makefile).
+
+#### Hardware
+
+Desolder the pads making the connection between the glitch pin and the power supply of the ChipWhisperer internal target so that they do not add noise to your measurements.
+
+<img width="411" height="273" alt="image" src="https://github.com/user-attachments/assets/eaa16dd9-e49f-4a5c-9f3d-ccd331fe95ba" />
+
+Make sure to then wire all connections correctly. ChipWhisperer pins description is available [here](https://chipwhisperer.readthedocs.io/en/latest/Capture/20-pin-connector.html).
+- The CH340 USB/UART adapter will provide the `5V` supply for the circuit and the serial communication on ATmega328P pins `16` (CH340 TX) & `17` (CH340 RX).
+- The 1k resistor is connected on one end to `5V` and on the other end to the `glitch` pin of the CW as well as the ATmega328P `VCC` supply on pins `7` and `20`.
+- The `RESET` pin (pin 1) of the ATmega328P is connected to both the `RESET` pin on the Arduino and the `nRST` pin (pin 5) on the ChipWhisperer, so that we can reset at any time by code, but also by manually pressing the reset button of the Arduino.
+- The ChipWhisperer will be supplied by the USB connector, but it still needs to get the 5V on its `VREF` pin (pin 8) for its I/O pins.
+- To know when to send the glitch, we need some kind of time reference. Since the pin `13` of the Arduino is used during the password check, it would be perfect for a trigger signal.
+Therefore, connect the pin `19` of the ATmega328P to the `TIO4` pin (pin 16) of the ChipWhisperer (trigger input) and the pin `13` of the arduino so we can still get the LED indication of that trigger.
+
+### Glitch
+
+### Results
 
 ## Proposed counter-measures
