@@ -453,3 +453,12 @@ Either the attacker must succeed on both checks with the same glitch, or he must
 
 ### Hardware
 
+Several solutions could also be found to restrict the attack efficiency by hardware:
+1. **Enable Brown-Out Detection (BOD)**. By using the Brown-Out Detection of the Arduino, a temporary reduction in the power supply voltage under a specific safe threshold will reset it.
+BOD forces a reset instead of letting corrupted instructions be executed.
+Another option is to add an external reset/voltage supervisor IC monitoring if a voltage rail falls below or rises above a predetermined threshold voltage.
+The supervisor will assert a signal to enable, disable, or reset another device like the ATmega328P. Some of them also come equipped with a Watchdog timer.
+2. **Solder ATmega328P & use SMD**. The main IC could be directly soldered instead of having a socket.
+And even better, could be using the QFN version of ATmega328, making it harder to have access to the pins.
+It will require the attacker to have some PCB/soldering experience to perform the attack.
+Arduino's IC decoupling capacitors would now be used, reducing voltage spikes and variations.
