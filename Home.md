@@ -190,6 +190,9 @@ Desolder the pads making the connection between the glitch pin and the power sup
 <img width="411" height="273" alt="image" src="https://github.com/user-attachments/assets/eaa16dd9-e49f-4a5c-9f3d-ccd331fe95ba" />
 
 Make sure to then wire all connections correctly. ChipWhisperer pins description is available [here](https://chipwhisperer.readthedocs.io/en/latest/Capture/20-pin-connector.html).
+
+<img width="800" alt="Glitch loop wiring diagram" src="https://github.com/NJurquet/embedded-security-attack/blob/main/images/Glitch_loop_wiring_diagram.jpg" />
+
 - The CH340 USB/UART adapter will provide the `5V` supply for the circuit and the serial communication on ATmega328P pins `16` (CH340 TX) & `17` (CH340 RX).
 - The 1k resistor is connected on one end to `5V` and on the other end to the `glitch` pin of the CW as well as the ATmega328P `VCC` supply on pins `7` and `20`.
 - The `RESET` pin (pin 1) of the ATmega328P is connected to both the `RESET` pin on the Arduino and the `nRST` pin (pin 5) on the ChipWhisperer, so that we can reset at any time by code, but also by manually pressing the reset button of the Arduino.
@@ -378,7 +381,7 @@ print(f"Saved log file to: {log_path}")
 
 If the trigger was not detected, it informs a timeout occured, reset the Arduino, and add it to the `reset` category.
 Then, we read the response and decode it, and based on the response readed it do one of the following:
-- If nothing got received, reset the Arduino and add it to the `reset` category, as there must have been a serial problem
+- If nothing got received, reset the Arduino and add it to the `reset` category, as there must have been a serial problem.
 - If all lines of the response have one of the known failure keywords (`>> ACCESS DENIED` message), add it to the `normal` category.
 - If any line of the response does not have any of the known failure keywords, it must be the secret keyphrase hash, so we add it to the `success` category.
 
