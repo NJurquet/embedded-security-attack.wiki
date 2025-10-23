@@ -29,11 +29,13 @@ Nevertheless, even if it was possible in this case, it would be very easy to add
 It can be easily done by adding a shunt resistor between the supply and the target and measure power across that resistor.
 The advantage of this method is that it does not depend on the processing time but rather on the power consumed.
 As the power consumption when processing the password and sleeping is different, we could get insights on correct password characters.
+But here as well, replacing the sleep with code producing a similar power consumption each time would make it difficult to use.
 
-4. A probably better method, but more difficult to implement, would be to find a way to completely bypass the password.
-**Fault Injection** consist on injecting a fault on a target with the intention of making the program or hardware fail at a specific point in time or location.
+4. A probably better method, but more difficult to implement and more probabilistic, would be to find a way to completely bypass the password.
+**Fault Injection** consist on injecting a fault on a target with the intention of making the program or hardware fail at a specific point in time and/or location.
 In particular, **Voltage Glitching** could be used to short-circuit the target power supply for a very short time at the right moment.
 It would allow to glitch the part of the program that checks the password, so that it would fall into an access granted state.
+If the target power supply cannot be easily accessible or if inevitable decoupling capacitors are present, it would make this method more difficult to implement.
 
 We are some motivated engineers, so **let's try out a Voltage Glitch on the Arduino!**
 
@@ -386,5 +388,17 @@ Then, we read the response and decode it, and based on the response readed it do
 - If any line of the response does not have any of the known failure keywords, it must be the secret keyphrase hash, so we add it to the `success` category.
 
 ### Results
+
+This is a plot of an example result using a `repeat` range of [1, 20] and an `ext_offset` range of [1, 100].
+
+<img width="800" alt="Resulting plot of the glitch" src="https://github.com/user-attachments/assets/50e8a4d7-5ec7-4ff8-b564-809acd6e45ab" />
+
+Glitches are mostly categorized as `normal` but some resets did happened. No successes were recorded, meaning we did not find the right combination yet or we did not tried enough.
+By looking at the logs, we can clearly see a pattern. Every attempt before a `repeat` of 13, gives us a response of `>> ACCESS DENIED  Enter password:`, while every attempt after a `repeat` of 14, gives us a response of only `Enter password:`.
+If we recall what was observed in the [Glitch](#glitch) section, a `repeat` of 10 was not enough to actually create a short-circuit, and 20 did managed to create it. The `repeat` of 13 is the point from which the glitch starts. We therefore need to test values higher than 13.
+
+Note that every `reset` occurred because no message was received. No trigger or serial timeout occurred. It might be an indication that we should test higher values of `repeat` and `ext_offset`.
+
+Unfortunately, time was against me, so it did not allowed to finish finding the parameter combination that should correctly fault the target and retrive the keyphrase hash.
 
 ## Proposed counter-measures
