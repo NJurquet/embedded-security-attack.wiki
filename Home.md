@@ -402,3 +402,54 @@ Note that every `reset` occurred because no message was received. No trigger or 
 Unfortunately, time was against me, so it did not allowed to finish finding the parameter combination that should correctly fault the target and retrive the keyphrase hash.
 
 ## Proposed counter-measures
+
+Now that the attack has been defined and implemented, let's see which counter-measures could be used to either void a voltage glitching, or make it harder to use.
+
+### Software
+
+The actual firmware source code can now be checked here: [secure_firmware.ino](https://github.com/NJurquet/embedded-security-attack/blob/main/secure_firmware.ino).
+
+```cpp
+void loop() {
+  if (comms.available()) {
+    String attempt = readLine(comms);
+    attempt.trim();
+    if (attempt.length() == 0) {
+      comms.println("No input. Enter password:");
+      return;
+    }
+
+    char attempt_c[64];
+    attempt.toCharArray(attempt_c, sizeof(attempt_c));
+
+    digitalWrite(13, HIGH);
+    if (early_exit_compare(attempt_c)) {
+      protected_section(comms);
+    } else {
+      comms.println(">> ACCESS DENIED");
+    }
+    digitalWrite(13, LOW);
+
+    comms.println();
+    comms.println("Enter password:");
+  }
+}
+```
+
+The code uses `SoftwareSerial` to create the second serial port.
+It loops, waiting for a password. When entered, it sets the pin `13` to HIGH and start performing a character by character password comparison.
+This comparison uses early exit by quitting the loop whenever it finds a non-matching character.
+Based on that result, it deny access or enter a protected section giving access and the secret keyphrase hash/salt.
+
+Several solutions could be found to restrict the attack efficiency by software:
+1. **Remove the trigger**. By removing the `digitalWrite(13)` LED toggling that brackets the comparison, it would eliminate the attacker's precise window to time the glitch, making it far harder to attack.
+It would also avoid giving a precise physical/visual timing indicator with the LED.
+2. **Add a delay after several failed attempts**. The whole attack rely on automation, so testing a significant number of different values.
+Adding a limited number of allowed failed attempts, after which a non-negligeable delay could be added, or a program or hardware could be locked, would drastically increase the time needed to succeed the attack, and would therefore make it not worthy anymore.
+A general delay between attempts could also be added.
+3. **Two-step verification**. Do the verification twice in independent ways and require both to succeed before granting access.
+For example, it could compute both a character comparison and a hash-based check of the attempted password.
+Either the attacker must succeed on both checks with the same glitch, or he must succeed on performing 2 glitches with perfect parameters.
+
+### Hardware
+
