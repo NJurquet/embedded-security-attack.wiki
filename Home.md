@@ -155,6 +155,34 @@ Navigate to the `./jupyter/user` folder, this is were all personal code should b
 Now upload [arduino_voltage_glitching.ipynb](https://github.com/NJurquet/embedded-security-attack/blob/main/arduino_voltage_glitching.ipynb) notebook in that folder.
 Also create a folder named `firmware` and upload both [gpio-tristate.c](https://github.com/NJurquet/embedded-security-attack/blob/main/firmware/gpio-tristate.c) and the [Makefile](https://github.com/NJurquet/embedded-security-attack/blob/main/firmware/makefile).
 
+In the `arduino_voltage_glitching.ipynb` jupyter notebook, run the first few cells, you should get `INFO: Found ChipWhisperer😍` if the ChipWhisperer was found.
+Next build the firmware for the ChipWhisperer and program it. It sets the internal target GPIO as high impedance to avoid being driven by the CW when interacting with an external target.
+
+You should get this output at the end of the build:
+```
+Size after:
+   text	   data	    bss	    dec	    hex	filename
+   2444	     12	   1060	   3516	    dbc	arduino_voltage_glitching-CWNANO.elf
++--------------------------------------------------------
++ Default target does full rebuild each time.
++ Specify buildtarget == allquick == to avoid full rebuild
++--------------------------------------------------------
++--------------------------------------------------------
++ Built for platform CWNANO Built-in Target (STM32F030) with:
++ CRYPTO_TARGET = NONE
++ CRYPTO_OPTIONS = 
++--------------------------------------------------------
+```
+Then for the programmation:
+```
+Detected known STMF32: STM32F04xxx
+Extended erase (0x44), this can take ten seconds or more
+Attempting to program 2455 bytes at 0x8000000
+STM32F Programming flash...
+STM32F Reading flash...
+Verified flash OK, 2455 bytes
+```
+
 #### Hardware
 
 Desolder the pads making the connection between the glitch pin and the power supply of the ChipWhisperer internal target so that they do not add noise to your measurements.
@@ -170,6 +198,86 @@ Make sure to then wire all connections correctly. ChipWhisperer pins description
 Therefore, connect the pin `19` of the ATmega328P to the `TIO4` pin (pin 16) of the ChipWhisperer (trigger input) and the pin `13` of the arduino so we can still get the LED indication of that trigger.
 
 ### Glitch
+
+To start with, we will automate the search for the serial port and create a directory for all our results.
+```python
+BAUDRATE = 9600
+# Find serial port
+SERIAL_PORT = "COM7"
+print(f"{scope.get_serial_ports()[0]["port"]}: ChipWhisperer USB port")
+ports = serial.tools.list_ports.comports()
+for port, desc, _ in sorted(ports):
+    if "CH340" in desc:
+        print(f"{port}: {desc}\n")
+        SERIAL_PORT = port
+
+KNOWN_FAILURE_KEYWORDS = ["access denied", "no input", "enter password"]
+
+# Output folder for logs/traces
+results_dir = Path("results")
+results_dir.mkdir(exist_ok=True)
+```
+
+Then let's try do perform just one glitch to see if everything is working well.
+The following code define `repeat` and `ext_offset` values corresponding to the width and the delay at which the glitch is sent after the trigger.
+It arms the scope by waiting for a trigger signal on the `TIO4` pin of the ChipWhisperer.
+We write a dummy password so that the Arduino send his trigger and we get the response back.
+`scope.capture()` checks if a trigger signal is received and gives a timeout otherwise.
+```python
+ext_offset = 10
+repeat = 10
+
+cw.set_all_log_levels(cw.logging.CRITICAL)
+
+scope.glitch.ext_offset = ext_offset # The glitch will be inserted at roughly 8.3ns * scope.glitch.ext_offset
+scope.glitch.repeat = repeat # The glitch will be inserted for roughly 8.3ns * scope.glitch.repeat
+scope.arm() # Turn ON ARM LED & wait for trigger signal
+
+with serial.Serial(SERIAL_PORT, BAUDRATE, timeout=.1) as ser:
+    ser.write("password\n".encode()) # Send password which makes Arduino code send the trigger
+    ret = scope.capture()  # disarm the scope & return a timeout if no trigger was found since arm
+    
+    if ret:
+        print('Timeout - no trigger')
+        
+    print(f"Glitch {repeat=}, {ext_offset=}")
+    print("Response lines:")
+    for line in ser.readlines():
+        line = line.decode().strip()
+        if line != "":
+            print(line)
+    
+cw.set_all_log_levels(cw.logging.WARNING)
+```
+
+The response printed is the typical access denied message:
+```
+Glitch repeat=10, ext_offset=10
+Response lines:
+>> ACCESS DENIED
+Enter password:
+```
+
+**GREAT!** Everyting seems to be working. Let's have a closer look at what is really happening here.
+
+![Trigger_Glitch_Supply_repeat10_offset10.png](https://github.com/NJurquet/embedded-security-attack/blob/main/images/Trigger_Glitch_Supply_repeat10_offset10.png)
+
+The image above (yellow: trigger, blue: MOSFET gate glitch, purple: ATmega328P 5V supply) shows that something happened 4.8µs after the trigger rising edge, but that the glitch seems to not be long enough.
+If we increase the `repeat` value to 20, we start seeing the short-circuit being applied to the IC.
+
+![Trigger_Glitch_Supply_repeat20_offset10_zoom.png](https://github.com/NJurquet/embedded-security-attack/blob/main/images/Trigger_Glitch_Supply_repeat20_offset10_zoom.png)
+
+It is therefore essential to find the exact combination of glitch `repeat` and `ext_offset`. We can clearly see the impact of those parameters on the width and the delay of the glitch:
+
+**Repeat=100, Offset=0**   |  **Repeat=100, Offset=10**
+:-------------------------:|:-------------------------:
+![Trigger_Glitch_repeat100_offset0.png](https://github.com/NJurquet/embedded-security-attack/blob/main/images/Trigger_Glitch_repeat100_offset0.png)  |  ![Trigger_Glitch_repeat100_offset10.png](https://github.com/NJurquet/embedded-security-attack/blob/main/images/Trigger_Glitch_repeat100_offset10.png)
+**Repeat=100, Offset=100** |  **Repeat=200, Offset=10**
+![Trigger_Glitch_repeat100_offset100.png](https://github.com/NJurquet/embedded-security-attack/blob/main/images/Trigger_Glitch_repeat100_offset100.png)  |  ![Trigger_Glitch_repeat200_offset10.png](https://github.com/NJurquet/embedded-security-attack/blob/main/images/Trigger_Glitch_repeat200_offset10.png)
+
+#### Glitch loop
+
+
 
 ### Results
 
