@@ -39,6 +39,8 @@ If the target power supply cannot be easily accessible or if inevitable decoupli
 
 We are some motivated engineers, so **let's try out a Voltage Glitch on the Arduino!**
 
+<img width="1000" alt="Attack tree diagram" src="https://github.com/NJurquet/embedded-security-attack/blob/main/images/attack_tree.jpg" />
+
 ### Vulnerability severity assessment
 
 To help us score the severity of the vulnerability we are trying to exploit, we can use the _Common Vulnerability Scoring System_ (CVSS), an open framework for communicating the characteristics and severity of software vulnerabilities.
